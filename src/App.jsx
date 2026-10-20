@@ -86,6 +86,58 @@ const formatTime = (value) =>
     minute: '2-digit',
   }).format(new Date(value))
 
+// Mesma mensagem do lembrete automático do n8n (enviado às 12h), para o envio manual
+const buildMensagemConfirmacao = (agendamento, pacoteSessao) => {
+  const inicio = new Date(agendamento.data_hora_inicio)
+  const tz = { timeZone: 'America/Sao_Paulo' }
+  const dataFormatada = inicio.toLocaleDateString('pt-BR', {
+    ...tz,
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  })
+  const horaFormatada = inicio.toLocaleTimeString('pt-BR', {
+    ...tz,
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+  const primeiroNome = (agendamento.cliente?.nome_completo || 'Cliente').trim().split(' ')[0]
+
+  let servicoMensagem
+  if (!pacoteSessao) {
+    servicoMensagem = agendamento.servico?.nome || 'Atendimento de Manicure'
+  } else if (pacoteSessao.sessao === 1) {
+    servicoMensagem = 'NOVO PACOTE'
+  } else {
+    servicoMensagem = `Pacote ${pacoteSessao.sessao}/${pacoteSessao.totalPacote}`
+  }
+
+  // O n8n sempre envia na véspera ("amanhã"); no envio manual o dia pode ser outro
+  const diaKey = (date) => date.toLocaleDateString('en-CA', tz)
+  const hoje = new Date()
+  const amanha = new Date(hoje.getTime() + 24 * 60 * 60 * 1000)
+  let quando = `o dia ${dataFormatada}`
+  let despedida = 'Até breve! ✨'
+  if (diaKey(inicio) === diaKey(amanha)) {
+    quando = 'amanhã'
+    despedida = 'Até amanhã! ✨'
+  } else if (diaKey(inicio) === diaKey(hoje)) {
+    quando = 'hoje'
+    despedida = 'Até mais tarde! ✨'
+  }
+
+  return (
+    'Olá, *' + primeiroNome + '*! Tudo bem? 💅✨\n\n' +
+    'Seu horário está confirmado para ' + quando + ':\n\n' +
+    '📅 *' + dataFormatada + '*\n' +
+    '⏰ *' + horaFormatada + '*\n' +
+    '💅 *' + servicoMensagem + '*\n\n' +
+    'Será um prazer recebê-la! Para manter seu horário, ' +
+    'peço que confirme sua presença, por favor.\n\n' +
+    despedida
+  )
+}
+
 const combineDateTime = (date, time) => {
   if (!date || !time) return null
   const local = new Date(`${date}T${time}:00`)
@@ -1509,7 +1561,7 @@ export default function App() {
                                       <a
                                         className="btn-confirm"
                                         href={`https://wa.me/${item.cliente.telefone.replace(/\D/g, '').startsWith('55') ? '' : '55'}${item.cliente.telefone.replace(/\D/g, '')}?text=${encodeURIComponent(
-                                          `Olá ${item.cliente?.nome_completo || ''} podemos confirmar nosso horário ${formatDate(item.data_hora_inicio)} - ${formatTime(item.data_hora_inicio)}${pacoteSessao ? ` pacote ${pacoteSessao.sessao}/${pacoteSessao.totalPacote}` : ''}`
+                                          buildMensagemConfirmacao(item, pacoteSessao)
                                         )}`}
                                         target="_blank"
                                         rel="noreferrer"
