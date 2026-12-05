@@ -6,6 +6,17 @@
 
 :root {
   color-scheme: light;
+  overscroll-behavior: none;
+}
+
+html:has(.light-modal) {
+  overflow: hidden;
+}
+
+@media (width < 768px) {
+  html:has(.mobile-menu) {
+    overflow: hidden;
+  }
 }
 
 * {
@@ -17,11 +28,11 @@ body {
   font-family: 'Sora', 'Segoe UI', sans-serif;
   color: #172033;
   background: #ffffff;
-  min-height: 100vh;
+  min-height: 100svh;
 }
 
 #root {
-  min-height: 100vh;
+  min-height: 100svh;
 }
 
 @layer components {
@@ -62,7 +73,17 @@ body {
   }
 
   .input {
-    @apply w-full rounded-xl border border-black bg-white px-3 py-2 text-sm text-black placeholder:text-black/40 focus:outline-none focus:ring-2 focus:ring-sky-300/60;
+    @apply w-full min-w-0 max-w-full rounded-xl border border-black bg-white px-3 py-2 text-sm text-black placeholder:text-black/40 focus:outline-none focus:ring-2 focus:ring-sky-300/60;
+  }
+
+  @media (max-width: 767px), (pointer: coarse) {
+    .input {
+      @apply text-base;
+    }
+  }
+
+  .glass-panel, .glass-card {
+    overflow-wrap: anywhere;
   }
 
   select.input {
