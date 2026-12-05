@@ -358,7 +358,7 @@ function LoginScreen() {
   }
 
   return (
-    <main className="relative flex min-h-screen items-center justify-center overflow-hidden px-4 py-8">
+    <main className="relative flex min-h-svh items-center justify-center overflow-hidden px-4 py-8">
       <div className="pointer-events-none absolute -top-24 left-1/2 h-72 w-72 -translate-x-1/2 rounded-full bg-sky-400/20 blur-3xl" />
       <div className="pointer-events-none absolute right-0 top-40 h-64 w-64 rounded-full bg-emerald-400/10 blur-3xl" />
       <div className="pointer-events-none absolute bottom-0 left-0 h-72 w-72 rounded-full bg-rose-400/10 blur-3xl" />
@@ -1198,7 +1198,7 @@ export default function App() {
   }
 
   if (authLoading) {
-    return <div className="flex min-h-screen items-center justify-center text-slate-600">Carregando...</div>
+    return <div className="flex min-h-svh items-center justify-center text-slate-600">Carregando...</div>
   }
 
   if (!session) {
@@ -1249,13 +1249,13 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen">
-      <div className="relative overflow-hidden">
+    <div className="min-h-svh">
+      <div className="relative overflow-clip">
         <div className="pointer-events-none absolute -top-24 left-1/2 h-72 w-72 -translate-x-1/2 rounded-full bg-sky-400/20 blur-3xl" />
         <div className="pointer-events-none absolute right-0 top-40 h-64 w-64 rounded-full bg-emerald-400/10 blur-3xl" />
         <div className="pointer-events-none absolute bottom-0 left-0 h-72 w-72 rounded-full bg-rose-400/10 blur-3xl" />
 
-        <div className="mx-auto flex min-h-screen w-full max-w-5xl justify-center gap-6 px-4 py-6 md:px-8">
+        <div className="mx-auto flex min-h-svh w-full max-w-5xl justify-center gap-6 px-4 py-6 md:px-8">
           <aside className="hidden w-64 flex-col gap-6 md:flex">
             <nav className="glass-panel rounded-3xl p-3">
               {NAV_ITEMS.map((item) => (
@@ -1274,13 +1274,13 @@ export default function App() {
             </nav>
           </aside>
 
-          <div className="w-full max-w-4xl flex flex-col gap-6">
-            <header className="glass-panel flex items-center justify-between gap-4 rounded-3xl px-4 py-4 md:px-6">
+          <div className="flex w-full min-w-0 max-w-4xl flex-col gap-6">
+            <header className="glass-panel grid grid-cols-[1fr_auto] items-center gap-3 rounded-3xl p-4 sm:flex sm:justify-between md:px-6">
               <div>
                 <p className="label">Bem-vinda</p>
                 <h2 className="text-lg font-semibold md:text-2xl"> Aline</h2>
               </div>
-              <div className="flex items-center gap-3">
+              <div className="contents sm:flex sm:items-center sm:gap-3">
                 <button
                   type="button"
                   className="btn-outline md:hidden"
@@ -1385,7 +1385,7 @@ export default function App() {
                     </div>
                     <div
                       ref={weekScrollRef}
-                      className="mt-4 flex gap-3 overflow-x-auto pb-2 pt-1 snap-x snap-mandatory cursor-grab active:cursor-grabbing"
+                      className="mt-4 flex gap-3 overflow-x-auto overscroll-x-contain pb-2 pt-1 snap-x snap-mandatory cursor-grab active:cursor-grabbing"
                     >
                       {weekDays.map((dayKey) => {
                         const dayItems = agendamentos.filter(
@@ -1788,7 +1788,7 @@ export default function App() {
                 </div>
 
                 <div className="glass-panel rounded-3xl p-5">
-                  <div className="flex items-center justify-between">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <h4 className="text-lg font-semibold">Histórico</h4>
                     <div className="flex items-center gap-2">
                       <button
@@ -1818,7 +1818,7 @@ export default function App() {
                           Selecione um período válido para visualizar o gráfico.
                         </p>
                       ) : (
-                        <div className="overflow-x-auto pb-2">
+                        <div className="overflow-x-auto overscroll-x-contain pb-2">
                           <div
                             className="flex min-w-full items-end gap-2"
                             style={{ minWidth: `${Math.max(560, faturamentoPorDia.length * 34)}px`, height: '260px' }}
@@ -1888,14 +1888,14 @@ export default function App() {
       </div>
 
       {drawerOpen ? (
-        <div className="fixed inset-0 z-50 flex md:hidden">
+        <div className="mobile-menu fixed inset-0 z-50 flex md:hidden">
           <div
             className="absolute inset-0 bg-slate-950/70 backdrop-blur-sm"
             onClick={() => setDrawerOpen(false)}
             role="button"
             tabIndex={0}
           />
-          <div className="relative z-10 h-full w-72 space-y-6 bg-slate-950/90 p-6 backdrop-blur-2xl">
+          <div className="relative z-10 h-full w-72 max-w-full space-y-6 overflow-y-auto overscroll-contain bg-slate-950/90 p-6 backdrop-blur-2xl">
             <div className="flex items-center justify-between">
               <div>
                 <p className="label">Menu</p>
