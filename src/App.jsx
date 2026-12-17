@@ -452,8 +452,7 @@ export default function App() {
   const [editingAgendamento, setEditingAgendamento] = useState(null)
   const [agendamentoForm, setAgendamentoForm] = useState(createAgendamentoForm(today))
   const [rescheduleTimes, setRescheduleTimes] = useState({})
-  const [rescheduleLocks, setRescheduleLocks] = useState({})
-  const [editLocks, setEditLocks] = useState({})
+  const [reschedulingIds, setReschedulingIds] = useState([])
   const [savingAgendamento, setSavingAgendamento] = useState(false)
   const [savingClient, setSavingClient] = useState(false)
   const [savingService, setSavingService] = useState(false)
@@ -954,6 +953,15 @@ export default function App() {
     return formatTime(end)
   }, [agendamentoForm, servicos])
 
+  const clearRescheduleTime = (id) => {
+    setRescheduleTimes((prev) => {
+      if (!(id in prev)) return prev
+      const next = { ...prev }
+      delete next[id]
+      return next
+    })
+  }
+
   const saveAgendamento = async () => {
     if (savingAgendamento) return
     setSavingAgendamento(true)
@@ -990,15 +998,6 @@ export default function App() {
         return
       }
       const servico = servicos.find((item) => item.id === agendamentoForm.servico_id)
-      const originalDate = editingAgendamento
-        ? toLocalDateInput(editingAgendamento.data_hora_inicio)
-        : null
-      const originalTime = editingAgendamento
-        ? toLocalTimeInput(editingAgendamento.data_hora_inicio)
-        : null
-      const timeChanged =
-        editingAgendamento &&
-        (originalDate !== agendamentoForm.data || originalTime !== agendamentoForm.hora_inicio)
       const recurrenceEndDate = agendamentoForm.recorrente
         ? agendamentoForm.recorrencia_ate
         : agendamentoForm.data
@@ -1111,10 +1110,7 @@ export default function App() {
         }
       }
 
-      if (editingAgendamento && timeChanged) {
-        setEditLocks((prev) => ({ ...prev, [editingAgendamento.id]: true }))
-        setRescheduleLocks((prev) => ({ ...prev, [editingAgendamento.id]: false }))
-      }
+      if (editingAgendamento) clearRescheduleTime(editingAgendamento.id)
 
       await waitForSaveAnimation(startedAt)
       setError('')
@@ -1156,22 +1152,7 @@ export default function App() {
         return
       }
 
-      const deletedAgendamentoId = editingAgendamento.id
-      setRescheduleTimes((prev) => {
-        const next = { ...prev }
-        delete next[deletedAgendamentoId]
-        return next
-      })
-      setRescheduleLocks((prev) => {
-        const next = { ...prev }
-        delete next[deletedAgendamentoId]
-        return next
-      })
-      setEditLocks((prev) => {
-        const next = { ...prev }
-        delete next[deletedAgendamentoId]
-        return next
-      })
+      clearRescheduleTime(editingAgendamento.id)
 
       setError('')
       setAgendamentoModalOpen(false)
@@ -1228,24 +1209,23 @@ export default function App() {
       new Date(`${dateKey}T${newTime}:00`).getTime() + duracao * 60000
     ).toISOString()
 
-    const response = await supabase
-      .from('agendamentos')
-      .update({ data_hora_inicio: inicio, data_hora_fim: fim })
-      .eq('id', agendamento.id)
+    setReschedulingIds((prev) => [...prev, agendamento.id])
+    try {
+      const { error } = await supabase
+        .from('agendamentos')
+        .update({ data_hora_inicio: inicio, data_hora_fim: fim })
+        .eq('id', agendamento.id)
 
-    if (response.error) {
-      setError('Não foi possível trocar o horário.')
-      return
+      if (error) {
+        setError('Não foi possível trocar o horário.')
+        return
+      }
+
+      clearRescheduleTime(agendamento.id)
+      await loadData()
+    } finally {
+      setReschedulingIds((prev) => prev.filter((id) => id !== agendamento.id))
     }
-
-    setRescheduleLocks((prev) => ({ ...prev, [agendamento.id]: true }))
-    setEditLocks((prev) => ({ ...prev, [agendamento.id]: false }))
-    setRescheduleTimes((prev) => {
-      const next = { ...prev }
-      delete next[agendamento.id]
-      return next
-    })
-    await loadData()
   }
 
   return (
@@ -1491,13 +1471,11 @@ export default function App() {
                               .filter(Boolean)
                               .sort((a, b) => timeToMinutes(a) - timeToMinutes(b))
                             const isCanceled = item.status === 'cancelado'
-                            const isRescheduleLocked = Boolean(rescheduleLocks[item.id])
-                            const isEditLocked = Boolean(editLocks[item.id])
+                            const isSaving =
+                              reschedulingIds.includes(item.id) ||
+                              (savingAgendamento && editingAgendamento?.id === item.id)
                             const canSave =
-                              selectedTime &&
-                              selectedTime !== currentTime &&
-                              !isCanceled &&
-                              !isRescheduleLocked
+                              selectedTime && selectedTime !== currentTime && !isCanceled && !isSaving
                             const hasAlternatives = availableTimes.some((time) => time !== currentTime)
 
                             return (
@@ -1576,7 +1554,7 @@ export default function App() {
                                     <button
                                       type="button"
                                       className="btn-outline"
-                                      disabled={isEditLocked}
+                                      disabled={isSaving}
                                       onClick={() => openEditAgendamento(item)}
                                     >
                                       Editar
@@ -1597,7 +1575,7 @@ export default function App() {
                                         <select
                                           className="input sm:w-36"
                                           value={selectedTime}
-                                          disabled={isCanceled || isRescheduleLocked}
+                                          disabled={isCanceled || isSaving}
                                           onChange={(event) =>
                                             updateRescheduleTime(item.id, event.target.value)
                                           }
