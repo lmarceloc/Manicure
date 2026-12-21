@@ -50,6 +50,7 @@ const createAgendamentoForm = (dateValue) => ({
   status: 'pendente',
   observacoes: '',
   pacote_items: [],
+  servicos_extras: [],
   recorrente: false,
   recorrencia_ate: '',
 })
@@ -86,8 +87,27 @@ const formatTime = (value) =>
     minute: '2-digit',
   }).format(new Date(value))
 
+// Serviços adicionais (botão "+"); o principal continua em servico_id.
+// Entradas vazias são selects que ainda não foram preenchidos no formulário.
+const getServicosExtrasIds = (agendamento) =>
+  Array.isArray(agendamento?.servicos_extras) ? agendamento.servicos_extras.filter(Boolean) : []
+
+const getNomesServicosExtras = (agendamento, servicos) =>
+  getServicosExtrasIds(agendamento)
+    .map((id) => servicos.find((item) => item.id === id)?.nome)
+    .filter(Boolean)
+
+// "Mão + Pé": serviço principal seguido dos adicionais
+const getNomesServicos = (agendamento, servicos) => {
+  const principal =
+    agendamento?.servico ?? servicos.find((item) => item.id === agendamento?.servico_id)
+  return [principal?.nome || 'Serviço', ...getNomesServicosExtras(agendamento, servicos)].join(
+    ' + '
+  )
+}
+
 // Mesma mensagem do lembrete automático do n8n (enviado às 12h), para o envio manual
-const buildMensagemConfirmacao = (agendamento, pacoteSessao) => {
+const buildMensagemConfirmacao = (agendamento, pacoteSessao, servicos) => {
   const inicio = new Date(agendamento.data_hora_inicio)
   const tz = { timeZone: 'America/Sao_Paulo' }
   const dataFormatada = inicio.toLocaleDateString('pt-BR', {
@@ -111,6 +131,7 @@ const buildMensagemConfirmacao = (agendamento, pacoteSessao) => {
   } else {
     servicoMensagem = `Pacote ${pacoteSessao.sessao}/${pacoteSessao.totalPacote}`
   }
+  servicoMensagem = [servicoMensagem, ...getNomesServicosExtras(agendamento, servicos)].join(' + ')
 
   // O n8n sempre envia na véspera ("amanhã"); no envio manual o dia pode ser outro
   const diaKey = (date) => date.toLocaleDateString('en-CA', tz)
@@ -192,12 +213,18 @@ const minutesToTime = (minutes) => {
   return `${hours}:${mins}`
 }
 
+// Duração total do atendimento: serviço principal + adicionais
 const getServicoDuracao = (agendamento, servicos) => {
-  return (
+  const principal =
     agendamento?.servico?.duracao_minutos ??
     servicos.find((item) => item.id === agendamento?.servico_id)?.duracao_minutos ??
     60
+  const extras = getServicosExtrasIds(agendamento).reduce(
+    (total, id) =>
+      total + (Number(servicos.find((item) => item.id === id)?.duracao_minutos) || 0),
+    0
   )
+  return (Number(principal) || 0) + extras
 }
 
 // Quantidade de itens marcados em pacote_items (0 quando vazio ou inválido)
@@ -885,10 +912,29 @@ export default function App() {
       status: agendamento.status || 'pendente',
       observacoes: agendamento.observacoes || '',
       pacote_items: agendamento.pacote_items || [],
+      servicos_extras: getServicosExtrasIds(agendamento),
       recorrente: false,
       recorrencia_ate: '',
     })
     setAgendamentoModalOpen(true)
+  }
+
+  const addServicoExtra = () => {
+    setAgendamentoForm((prev) => ({ ...prev, servicos_extras: [...prev.servicos_extras, ''] }))
+  }
+
+  const updateServicoExtra = (index, servicoId) => {
+    setAgendamentoForm((prev) => ({
+      ...prev,
+      servicos_extras: prev.servicos_extras.map((id, i) => (i === index ? servicoId : id)),
+    }))
+  }
+
+  const removeServicoExtra = (index) => {
+    setAgendamentoForm((prev) => ({
+      ...prev,
+      servicos_extras: prev.servicos_extras.filter((_, i) => i !== index),
+    }))
   }
 
   // Sessão do pacote de um agendamento sendo concluído: true do último concluído anterior
@@ -949,7 +995,7 @@ export default function App() {
     const servico = servicos.find((item) => item.id === agendamentoForm.servico_id)
     if (!servico || !agendamentoForm.data || !agendamentoForm.hora_inicio) return ''
     const start = new Date(`${agendamentoForm.data}T${agendamentoForm.hora_inicio}:00`)
-    const end = new Date(start.getTime() + servico.duracao_minutos * 60000)
+    const end = new Date(start.getTime() + getServicoDuracao(agendamentoForm, servicos) * 60000)
     return formatTime(end)
   }, [agendamentoForm, servicos])
 
@@ -998,6 +1044,11 @@ export default function App() {
         return
       }
       const servico = servicos.find((item) => item.id === agendamentoForm.servico_id)
+      const servicosExtras = getServicosExtrasIds(agendamentoForm)
+      const duracaoTotal = getServicoDuracao(
+        { servico_id: agendamentoForm.servico_id, servicos_extras: servicosExtras },
+        servicos
+      )
       const recurrenceEndDate = agendamentoForm.recorrente
         ? agendamentoForm.recorrencia_ate
         : agendamentoForm.data
@@ -1029,13 +1080,14 @@ export default function App() {
         const fim = servico
           ? new Date(
             new Date(`${date}T${agendamentoForm.hora_inicio}:00`).getTime() +
-            servico.duracao_minutos * 60000
+            duracaoTotal * 60000
           ).toISOString()
           : inicio
 
         return {
           cliente_id: agendamentoForm.cliente_id,
           servico_id: agendamentoForm.servico_id,
+          servicos_extras: servicosExtras,
           user_id: session.user.id,
           valor_cobrado: valorCobrado,
           data_hora_inicio: inicio,
@@ -1486,7 +1538,7 @@ export default function App() {
                                 <div className="appointment-info rounded-xl bg-[#ebeae8] pl-2 pr-4">
                                   <p className="text-base text-white/60">
                                     {formatTime(item.data_hora_inicio)} ·{' '}
-                                    {item.servico?.nome || 'Serviço'}
+                                    {getNomesServicos(item, servicos)}
                                   </p>
                                   <p className="text-base font-semibold">
                                     {item.cliente?.nome_completo || 'Cliente'}
@@ -1539,7 +1591,7 @@ export default function App() {
                                       <a
                                         className="btn-confirm"
                                         href={`https://wa.me/${item.cliente.telefone.replace(/\D/g, '').startsWith('55') ? '' : '55'}${item.cliente.telefone.replace(/\D/g, '')}?text=${encodeURIComponent(
-                                          buildMensagemConfirmacao(item, pacoteSessao)
+                                          buildMensagemConfirmacao(item, pacoteSessao, servicos)
                                         )}`}
                                         target="_blank"
                                         rel="noreferrer"
@@ -1842,7 +1894,7 @@ export default function App() {
                               </p>
                               <p className="text-base font-semibold">
                                 {item.cliente?.nome_completo || 'Cliente'} ·{' '}
-                                {item.servico?.nome || 'Serviço'}
+                                {getNomesServicos(item, servicos)}
                               </p>
                               {pacote ? (
                                 <p className="text-xs text-white/40">
@@ -2059,7 +2111,9 @@ export default function App() {
             </select>
           </div>
           <div>
-            <label className="label">Serviço</label>
+            <label className="label">
+              {agendamentoForm.servicos_extras.length > 0 ? 'Serviços' : 'Serviço'}
+            </label>
             <select
               className="input"
               value={agendamentoForm.servico_id}
@@ -2072,6 +2126,41 @@ export default function App() {
                 </option>
               ))}
             </select>
+            {agendamentoForm.servicos_extras.map((servicoId, index) => (
+              <div key={index} className="mt-2 flex items-center gap-2">
+                <select
+                  className="input"
+                  value={servicoId}
+                  onChange={(event) => updateServicoExtra(index, event.target.value)}
+                  aria-label={`Serviço adicional ${index + 1}`}
+                >
+                  <option value="">Selecione o serviço adicional</option>
+                  {/* Pacote só como serviço principal: a sessão é contada pelo servico_id */}
+                  {servicos
+                    .filter(
+                      (servico) =>
+                        !servico.é_pacote && (servico.ativo || servico.id === servicoId)
+                    )
+                    .map((servico) => (
+                      <option key={servico.id} value={servico.id}>
+                        {servico.nome}
+                      </option>
+                    ))}
+                </select>
+                <button
+                  type="button"
+                  className="btn-outline shrink-0 px-3"
+                  onClick={() => removeServicoExtra(index)}
+                  aria-label={`Remover serviço adicional ${index + 1}`}
+                  title="Remover serviço"
+                >
+                  ✕
+                </button>
+              </div>
+            ))}
+            <button type="button" className="btn-outline mt-2" onClick={addServicoExtra}>
+              + Adicionar serviço
+            </button>
           </div>
           <div>
             <label className="label">Valor do atendimento</label>
