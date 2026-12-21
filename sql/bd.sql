@@ -35,6 +35,7 @@ CREATE TABLE public.agendamentos (
   updated_at timestamp with time zone DEFAULT now(),
   valor_cobrado numeric DEFAULT 0 CHECK (valor_cobrado IS NULL OR valor_cobrado >= 0::numeric),
   pacote_items jsonb DEFAULT '[]'::jsonb,
+  servicos_extras uuid[] NOT NULL DEFAULT '{}'::uuid[],
   CONSTRAINT agendamentos_pkey PRIMARY KEY (id),
   CONSTRAINT agendamentos_cliente_id_fkey FOREIGN KEY (cliente_id) REFERENCES public.clientes(id),
   CONSTRAINT agendamentos_servico_id_fkey FOREIGN KEY (servico_id) REFERENCES public.servicos(id)
